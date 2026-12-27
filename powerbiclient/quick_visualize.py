@@ -8,6 +8,8 @@
 Power BI quick visualization widget
 """
 
+import re
+
 from ipywidgets import DOMWidget
 from traitlets import Bool, Dict, Float, HasTraits, Unicode, TraitError, validate, observe
 
@@ -15,6 +17,9 @@ from . import authentication
 from .report import Report
 from ._version import __version__
 from .utils import MODULE_NAME, is_dataset_create_config_valid, get_access_token_details
+
+
+_REPORT_ID_PATTERN = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
 
 
 class QuickVisualize(DOMWidget, HasTraits):
@@ -85,6 +90,13 @@ class QuickVisualize(DOMWidget, HasTraits):
                              proposal['value']['datasetCreateConfig'])
         return proposal['value']
 
+    @validate('_saved_report_id')
+    def _valid_saved_report_id(self, proposal):
+        report_id = proposal['value']
+        if report_id != self.SAVED_REPORT_ID_DEFAULT_STATE and not _REPORT_ID_PATTERN.fullmatch(report_id):
+            raise TraitError('Saved report ID must be a UUID')
+        return report_id
+
     # Raise exception for errors when embedding the Power BI quick visualization
     @observe('_init_error')
     def _on_error(self, change):
@@ -132,11 +144,13 @@ class QuickVisualize(DOMWidget, HasTraits):
 
     def _on_saved_report_id_change(self, change):
         """update saved report object when saved report id changes"""
-        if self._saved_report is None or (self._saved_report_id != change['old']):
-            if authentication.AUTH:
-                self._saved_report = Report(report_id=self._saved_report_id)
-            else:
-                self._saved_report = Report(report_id=self._saved_report_id, auth=self._auth)
+        report_id = change['new']
+        if report_id == self.SAVED_REPORT_ID_DEFAULT_STATE:
+            self._saved_report = None
+        elif authentication.AUTH:
+            self._saved_report = Report(report_id=report_id)
+        else:
+            self._saved_report = Report(report_id=report_id, auth=self._auth)
 
     def _update_access_token(self, change):
         if change.new == True:

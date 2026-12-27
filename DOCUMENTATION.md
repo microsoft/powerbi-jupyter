@@ -781,6 +781,8 @@ qv.off('loaded')
 ### get_saved_report
 Retrieve the saved report associated with the Power BI quick visualization instance
 
+The widget loads the saved report only when Power BI supplies a hyphenated UUID as its report ID.
+
 ```python
 get_saved_report()
 ```

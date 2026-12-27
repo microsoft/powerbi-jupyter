@@ -4,13 +4,15 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 
-from pytest import raises
+from pytest import mark, raises
 import unittest
 from unittest.mock import patch
+import requests_mock
+from traitlets import TraitError
 from ..quick_visualize import QuickVisualize
 from ..report import Report
 from .. import authentication
-from .utils import create_test_report, ACCESS_TOKEN, REPORT_ID, INITIAL_REPORT_ID
+from .utils import ACCESS_TOKEN
 
 
 DATASET_CREATE_CONFIG = {
@@ -253,65 +255,38 @@ class TestEventHandlers(unittest.TestCase):
         assert event_name not in qv._registered_event_handlers.keys()
         assert qv._observing_events == False
 
-    @patch.object(QuickVisualize, '_on_saved_report_id_change', return_value=None)
-    def test_get_saved_report_throws_error(self, mock_on_saved_report_id_change):
-        # Arrange
-        qv = QuickVisualize(auth=ACCESS_TOKEN,
-                            dataset_create_config=DATASET_CREATE_CONFIG)
-        # Assert
-        self.assertRaises(Exception, qv.get_saved_report)
 
-    @patch.object(QuickVisualize, '_saved_report', return_value=create_test_report())
-    @patch.object(QuickVisualize, '_on_saved_report_id_change', return_value=None)
-    def test_get_saved_report_returns_report(self, mock_report, mock_on_saved_report_id_change):
-        # Arrange
-        qv = QuickVisualize(auth=ACCESS_TOKEN,
-                            dataset_create_config=DATASET_CREATE_CONFIG)
-        qv._saved_report_id = REPORT_ID
+class TestSavedReport:
+    @mark.parametrize('report_id', ['not-a-uuid', '01234567-89ab-cdef-0123-456789abcdef '])
+    def test_rejects_invalid_synced_id_without_request(self, report_id):
+        with patch.object(authentication, 'AUTH', ACCESS_TOKEN), requests_mock.Mocker() as http:
+            qv = QuickVisualize(dataset_create_config=DATASET_CREATE_CONFIG)
 
-        # Act
-        report = qv.get_saved_report().return_value
-        embedUrl = report._embed_config['embedUrl']
-        reportId = embedUrl.split('/')[-1]
+            with raises(TraitError, match='Saved report ID must be a UUID'):
+                qv.set_state({'_saved_report_id': report_id})
 
-        # Assert
-        self.assertIsInstance(report, Report)
-        self.assertEqual(reportId, qv._saved_report_id)
+            assert http.call_count == 0
+            with raises(Exception, match='No saved report found'):
+                qv.get_saved_report()
 
-    @patch.object(QuickVisualize, '_saved_report', return_value=create_test_report())
-    @patch.object(QuickVisualize, '_on_saved_report_id_change', return_value=None)
-    def test_get_saved_report_returns_updated_report(self, mock_report, mock_on_saved_report_id_change):
-        # Arrange
-        qv = QuickVisualize(auth=ACCESS_TOKEN,
-                            dataset_create_config=DATASET_CREATE_CONFIG)
-        qv._saved_report_id = INITIAL_REPORT_ID
+    def test_loads_and_clears_saved_reports(self):
+        with patch.object(authentication, 'AUTH', ACCESS_TOKEN), requests_mock.Mocker(case_sensitive=True) as http:
+            qv = QuickVisualize(dataset_create_config=DATASET_CREATE_CONFIG)
+            for report_id in ['01234567-89ab-cdef-0123-456789abcdef', 'ABCDEF01-2345-6789-ABCD-EF0123456789']:
+                request_url = f'https://api.powerbi.com/v1.0/myorg/reports/{report_id}'
+                embed_url = f'https://app.powerbi.com/reportEmbed?reportId={report_id}'
+                http.get(request_url, json={'embedUrl': embed_url},
+                         request_headers={'Authorization': f'Bearer {ACCESS_TOKEN}'})
 
-        # Act
-        qv._saved_report_id = REPORT_ID
-        report = qv.get_saved_report().return_value
-        embedUrl = report._embed_config['embedUrl']
-        reportId = embedUrl.split('/')[-1]
+                qv.set_state({'_saved_report_id': report_id})
 
-        # Assert
-        self.assertIsInstance(report, Report)
-        self.assertEqual(reportId, REPORT_ID)
+                report = qv.get_saved_report()
+                assert isinstance(report, Report)
+                assert report._embed_config['embedUrl'] == embed_url
+                assert http.last_request.url == request_url
 
-    @patch.object(QuickVisualize, '_saved_report', return_value=create_test_report())
-    @patch.object(QuickVisualize, '_on_saved_report_id_change', return_value=None)
-    def test_get_saved_report_returns_report_with_authentication(self, mock_report, mock_on_saved_report_id_change):
-        # Arrange
-        authentication.AUTH = ACCESS_TOKEN
-        qv = QuickVisualize(dataset_create_config=DATASET_CREATE_CONFIG)
-        qv._saved_report_id = REPORT_ID
+            qv.set_state({'_saved_report_id': ''})
 
-        # Act
-        report = qv.get_saved_report().return_value
-        embedUrl = report._embed_config['embedUrl']
-        reportId = embedUrl.split('/')[-1]
-
-        # Assert
-        self.assertIsInstance(report, Report)
-        self.assertEqual(reportId, qv._saved_report_id)
-
-        # Reset
-        authentication.AUTH = None
+            assert http.call_count == 2
+            with raises(Exception, match='No saved report found'):
+                qv.get_saved_report()

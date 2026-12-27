@@ -4,7 +4,6 @@ from ..report import Report
 EMBED_URL = 'dummy_embed_url'
 GROUP_ID = 'dummy_group_id'
 REPORT_ID = 'dummy_report_id'
-INITIAL_REPORT_ID = 'dummy_initial_report_id'
 ACCESS_TOKEN = 'dummy_access_token'
 
 def create_test_report(embedded=True, permissions=None):
