@@ -105,9 +105,15 @@ class TestReportConstructor:
         {'report_id': 'not-a-uuid'},
         {'report_id': f'{REPORT_ID} '},
         {'report_id': 123},
+        {'report_id': 0},
+        {'report_id': False},
+        {'report_id': []},
         {'report_id': REPORT_ID, 'group_id': 'not-a-uuid'},
         {'report_id': REPORT_ID, 'group_id': ''},
         {'dataset_id': 'not-a-uuid', 'view_mode': 2},
+        {'dataset_id': 0, 'view_mode': 2},
+        {'dataset_id': False, 'view_mode': 2},
+        {'dataset_id': [], 'view_mode': 2},
         {'dataset_id': DATASET_ID, 'group_id': 'not-a-uuid', 'view_mode': 2},
     ])
     def test_rejects_non_uuid_ids_without_request(self, kwargs):
@@ -121,8 +127,10 @@ class TestReportConstructor:
 
     @mark.parametrize('kwargs, message', [
         ({}, 'Report Id is required'),
+        ({'report_id': None}, 'Report Id is required'),
         ({'report_id': ''}, 'Report Id is required'),
         ({'view_mode': 2}, 'Dataset Id is required'),
+        ({'dataset_id': None, 'view_mode': 2}, 'Dataset Id is required'),
         ({'dataset_id': '', 'view_mode': 2}, 'Dataset Id is required'),
     ])
     def test_missing_id_raises_before_auth(self, kwargs, message):

@@ -274,7 +274,7 @@ __init__(self, group_id, report_id=None, auth=None, view_mode=EmbedMode.VIEW.val
 - `dataset_id` _string_ - Optional.
   Create a new report using this dataset in the provided Power BI workspace. Must be provided to create a new report from an existing dataset if report_id is not provided.
 
-**Note:** `group_id` (when provided), `report_id` and, in CREATE mode, `dataset_id` must be hyphenated UUID strings, as returned by Power BI. A malformed or non-string value raises `ValueError`. A missing required `report_id` or `dataset_id` raises `Exception`. Both checks run before any authentication or request.
+**Note:** `group_id` (when provided), `report_id` and, in CREATE mode, `dataset_id` must be hyphenated UUID strings, as returned by Power BI. A malformed or non-string value raises `ValueError`. A missing required `report_id` or `dataset_id` (`None` or `''`) raises `Exception`. Both checks run before any authentication or request.
 
 **Returns**:
 
@@ -676,7 +676,7 @@ set_access_token(access_token)
 qv.set_access_token(access_token)
 ```
 
-**Note:** `set_access_token` updates only the quick visualization's embed token. An already loaded saved report keeps its own token; use `qv.get_saved_report().set_access_token(access_token)` to update it. Later saved-report lookups use the new token only if the quick visualization was created with an access token string. If it was created with an authentication object, or uses Device Flow or notebook-level authentication, lookups keep getting tokens from that authentication.
+**Note:** `set_access_token` updates the quick visualization's embed token. An already loaded saved report keeps its own token; use `qv.get_saved_report().set_access_token(access_token)` to update it. Later saved-report lookups use the new token only if the quick visualization was created with an access token string. If it was created with an authentication object, or uses Device Flow or notebook-level authentication, lookups keep getting tokens from that authentication.
 
 <br>
 

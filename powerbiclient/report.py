@@ -257,14 +257,14 @@ class Report(DOMWidget, HasTraits):
             raise ValueError("Group Id must be a UUID")
         group_url = f"/groups/{group_id}" if group_id is not None else ''
         if view_mode == EmbedMode.CREATE.value:
-            if not dataset_id:
+            if dataset_id is None or dataset_id == '':
                 raise Exception("Dataset Id is required")
             if not is_uuid(dataset_id):
                 raise ValueError("Dataset Id must be a UUID")
             request_url = f"https://api.powerbi.com/v1.0/myorg{group_url}/datasets/{dataset_id}"
             response_key = "createReportEmbedURL"
         else:
-            if not report_id:
+            if report_id is None or report_id == '':
                 raise Exception("Report Id is required")
             if not is_uuid(report_id):
                 raise ValueError("Report Id must be a UUID")
