@@ -14,7 +14,7 @@ from traitlets import Bool, Dict, Float, HasTraits, Unicode, TraitError, validat
 from . import authentication
 from .report import Report
 from ._version import __version__
-from .utils import MODULE_NAME, is_dataset_create_config_valid, get_access_token_details
+from .utils import MODULE_NAME, is_dataset_create_config_valid, get_access_token_details, is_uuid
 
 
 class QuickVisualize(DOMWidget, HasTraits):
@@ -55,8 +55,11 @@ class QuickVisualize(DOMWidget, HasTraits):
     # Supported events list for quick_visualize widget
     SUPPORTED_EVENTS = ['loaded', 'rendered', 'saved']
 
-    # Authentication object
+    # Authentication provider used to refresh this instance's token (set per instance)
     _auth = None
+
+    # Default Device Flow provider shared by QuickVisualize instances created without auth
+    _default_auth = None
 
     # Widget specific properties.
     # Widget properties are defined as traitlets. Any property tagged with `sync=True`
@@ -84,6 +87,13 @@ class QuickVisualize(DOMWidget, HasTraits):
             raise TraitError('Invalid datasetCreateConfig ',
                              proposal['value']['datasetCreateConfig'])
         return proposal['value']
+
+    @validate('_saved_report_id')
+    def _valid_saved_report_id(self, proposal):
+        report_id = proposal['value']
+        if report_id != self.SAVED_REPORT_ID_DEFAULT_STATE and not is_uuid(report_id):
+            raise TraitError('Saved report ID must be a UUID')
+        return report_id
 
     # Raise exception for errors when embedding the Power BI quick visualization
     @observe('_init_error')
@@ -114,7 +124,8 @@ class QuickVisualize(DOMWidget, HasTraits):
         self.observe(self._on_saved_report_id_change, '_saved_report_id')
 
         access_token = get_access_token_details(
-            powerbi_widget=QuickVisualize, auth=auth)
+            powerbi_widget=self, auth=auth)
+        self._explicit_access_token = auth if isinstance(auth, str) else None
         self._update_embed_config(
             access_token=access_token, dataset_create_config=dataset_create_config)
 
@@ -132,11 +143,13 @@ class QuickVisualize(DOMWidget, HasTraits):
 
     def _on_saved_report_id_change(self, change):
         """update saved report object when saved report id changes"""
-        if self._saved_report is None or (self._saved_report_id != change['old']):
-            if authentication.AUTH:
-                self._saved_report = Report(report_id=self._saved_report_id)
-            else:
-                self._saved_report = Report(report_id=self._saved_report_id, auth=self._auth)
+        self._saved_report = None
+        if change['new'] != self.SAVED_REPORT_ID_DEFAULT_STATE:
+            self._load_saved_report()
+
+    def _load_saved_report(self):
+        auth = None if authentication.AUTH else self._explicit_access_token or self._auth
+        self._saved_report = Report(report_id=self._saved_report_id, auth=auth)
 
     def _update_access_token(self, change):
         if change.new == True:
@@ -162,6 +175,8 @@ class QuickVisualize(DOMWidget, HasTraits):
         if not access_token:
             raise Exception("Access token cannot be empty")
         self._update_embed_config(access_token=access_token)
+        if self._explicit_access_token is not None:
+            self._explicit_access_token = access_token
 
     def _update_embed_config(self, access_token=None, dataset_create_config=None):
         """
@@ -181,14 +196,18 @@ class QuickVisualize(DOMWidget, HasTraits):
     def get_saved_report(self):
         """Returns the saved report associated with this QuickVisualize instance.
 
+        If a prior lookup failed, calling this method retries it.
+
         Returns:
             Report: The saved report object.
 
         Raises:
-            Exception: If no saved report is found.
+            Exception: If no report has been saved or its metadata cannot be loaded.
         """
         if self._saved_report_id == self.SAVED_REPORT_ID_DEFAULT_STATE:
             raise Exception("No saved report found")
+        if self._saved_report is None:
+            self._load_saved_report()
         return self._saved_report
 
     def on(self, event, callback):

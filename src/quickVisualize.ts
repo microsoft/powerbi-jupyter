@@ -28,7 +28,7 @@ export class QuickVisualizeModel extends DOMWidgetModel {
         event_name: null,
         event_details: null,
       },
-      _saved_report_id: null,
+      _saved_report_id: '',
       _embedded: false,
       _token_expired: false,
       _init_error: null,

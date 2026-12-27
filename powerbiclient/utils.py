@@ -169,11 +169,19 @@ def is_dataset_create_config_items_valid(lst, expected_item_fields):
     return True
 
 
+_UUID_PATTERN = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
+
+
+def is_uuid(value):
+    """Return True if value is a hyphenated UUID string"""
+    return isinstance(value, str) and _UUID_PATTERN.fullmatch(value) is not None
+
+
 def get_access_token_details(powerbi_widget, auth=None):
     """ Get an access token
     Args:
         powerbi_widget (Report | QuickVisulize): Required.
-            One of Power BI widget classes, can be Report or QuickVisualize
+            Widget instance whose refresh provider is set (raw tokens leave it without one). A widget class is also accepted; no provider is stored on it.
         auth (string or object): Optional.
             We have 3 authentication options to embed a Power BI report:
                 - Access token (string)
@@ -189,20 +197,27 @@ def get_access_token_details(powerbi_widget, auth=None):
             raise Exception("Current scenario does not support manual authentication, remove 'auth' parameter and try again.")
         auth = authentication.AUTH
 
+    is_class = isinstance(powerbi_widget, type)
+    widget_class = powerbi_widget if is_class else type(powerbi_widget)
+
     # auth is the access token string
     if isinstance(auth, str):
-        # In this authentication way we cannot refresh the access token so token_expiration should be None
+        # A raw token cannot be refreshed, so the widget must not refresh through any other provider
+        if not is_class:
+            powerbi_widget._auth = None
         return auth
 
     try:
         if auth is None:
-            # Use DeviceCodeLoginAuthentication if no authentication is provided
-            if not powerbi_widget._auth:
-                powerbi_widget._auth = DeviceCodeLoginAuthentication()
-            auth = powerbi_widget._auth
+            # Use DeviceCodeLoginAuthentication if no authentication is provided, shared by widgets of the same class
+            if not widget_class._default_auth:
+                widget_class._default_auth = DeviceCodeLoginAuthentication()
+            auth = widget_class._default_auth
         elif not isinstance(auth, AuthenticationResult):
             raise Exception("Given auth parameter is invalid")
-        else:
+
+        # Refresh providers are per instance; a provider stored on a class would be shared by all instances
+        if not is_class:
             powerbi_widget._auth = auth
 
         access_token = auth.get_access_token()

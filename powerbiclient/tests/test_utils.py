@@ -24,23 +24,28 @@ DATA = [{'name': 'dummy_table_name', 'rows': DATA_ROWS}]
 
 class TestGetAccessTokenDetails:
     def test_happy_path_access_token(self):
+        widget = Report.__new__(Report)
         access_token = get_access_token_details(
-            powerbi_widget=Report, auth=ACCESS_TOKEN)
+            powerbi_widget=widget, auth=ACCESS_TOKEN)
         assert access_token == ACCESS_TOKEN
+        assert widget._auth is None
 
     def test_happy_path_auth_result(self):
         mock_auth = AuthenticationResult()
         mock_auth.get_access_token = MagicMock(return_value=ACCESS_TOKEN)
+        widget = Report.__new__(Report)
         access_token = get_access_token_details(
-            powerbi_widget=Report, auth=mock_auth)
+            powerbi_widget=widget, auth=mock_auth)
         assert access_token == ACCESS_TOKEN
+        assert widget._auth is mock_auth
+        assert Report._auth is None
 
     def test_invalid_auth(self):
         invalid_auth = 1234
 
         # Act + Assert
         with raises(Exception):
-            get_access_token_details(powerbi_widget=Report, auth=invalid_auth)
+            get_access_token_details(powerbi_widget=Report.__new__(Report), auth=invalid_auth)
 
 class TestIsDatasetCreateConfigValid:
     def test_happy_path(self):

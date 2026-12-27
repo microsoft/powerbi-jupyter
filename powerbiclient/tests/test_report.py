@@ -4,7 +4,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 
-from pytest import raises
+from pytest import mark, raises
 import requests_mock
 import threading
 import time
@@ -12,7 +12,7 @@ from unittest.mock import mock_open, patch
 
 from traitlets.traitlets import TraitError
 from .. import report
-from .utils import create_test_report, ACCESS_TOKEN, REPORT_ID, EMBED_URL, GROUP_ID
+from .utils import create_test_report, FakeAuth, ACCESS_TOKEN, REPORT_ID, EMBED_URL, GROUP_ID, DATASET_ID
 
 PAGE_NAME = 'dummy_page_name'
 VISUAL_NAME = 'dummy_visual_name'
@@ -87,6 +87,95 @@ class TestReportConstructor:
             'datasetId': None
         }
         assert report._embedded == False
+
+    def test_create_mode_with_uuid_ids(self):
+        request_url = f"https://api.powerbi.com/v1.0/myorg/groups/{GROUP_ID}/datasets/{DATASET_ID}"
+        with requests_mock.Mocker(case_sensitive=True) as http:
+            http.get(request_url, json={'createReportEmbedURL': EMBED_URL},
+                     request_headers={'Authorization': f'Bearer {ACCESS_TOKEN}'})
+
+            created = report.Report(group_id=GROUP_ID, dataset_id=DATASET_ID, auth=ACCESS_TOKEN,
+                                    view_mode=report.EmbedMode.CREATE.value)
+
+            assert http.call_count == 1
+            assert http.last_request.url == request_url
+            assert created._embed_config['embedUrl'] == EMBED_URL
+
+    @mark.parametrize('kwargs', [
+        {'report_id': 'not-a-uuid'},
+        {'report_id': f'{REPORT_ID} '},
+        {'report_id': 123},
+        {'report_id': 0},
+        {'report_id': False},
+        {'report_id': []},
+        {'report_id': REPORT_ID, 'group_id': 'not-a-uuid'},
+        {'report_id': REPORT_ID, 'group_id': ''},
+        {'dataset_id': 'not-a-uuid', 'view_mode': 2},
+        {'dataset_id': 0, 'view_mode': 2},
+        {'dataset_id': False, 'view_mode': 2},
+        {'dataset_id': [], 'view_mode': 2},
+        {'dataset_id': DATASET_ID, 'group_id': 'not-a-uuid', 'view_mode': 2},
+    ])
+    def test_rejects_non_uuid_ids_without_request(self, kwargs):
+        with requests_mock.Mocker() as http, \
+                patch.object(report, 'get_access_token_details') as get_token:
+            with raises(ValueError, match='must be a UUID'):
+                report.Report(auth=ACCESS_TOKEN, **kwargs)
+
+            assert http.call_count == 0
+            get_token.assert_not_called()
+
+    @mark.parametrize('kwargs, message', [
+        ({}, 'Report Id is required'),
+        ({'report_id': None}, 'Report Id is required'),
+        ({'report_id': ''}, 'Report Id is required'),
+        ({'view_mode': 2}, 'Dataset Id is required'),
+        ({'dataset_id': None, 'view_mode': 2}, 'Dataset Id is required'),
+        ({'dataset_id': '', 'view_mode': 2}, 'Dataset Id is required'),
+    ])
+    def test_missing_id_raises_before_auth(self, kwargs, message):
+        with requests_mock.Mocker() as http, \
+                patch.object(report, 'get_access_token_details', side_effect=Exception('auth failed')) as get_token:
+            with raises(Exception) as error:
+                report.Report(auth=ACCESS_TOKEN, **kwargs)
+
+            assert type(error.value) is Exception
+            assert str(error.value) == message
+            assert http.call_count == 0
+            get_token.assert_not_called()
+
+
+class TestTokenRefresh:
+    def test_raw_token_report_does_not_refresh_through_another_reports_provider(self):
+        request_url = f"https://api.powerbi.com/v1.0/myorg/groups/{GROUP_ID}/reports/{REPORT_ID}"
+        provider = FakeAuth('provider')
+        with patch('powerbiclient.authentication.AUTH', None), \
+                requests_mock.Mocker(case_sensitive=True) as http:
+            http.get(request_url, json={'embedUrl': EMBED_URL},
+                     request_headers={'Authorization': 'Bearer provider_token'})
+            provider_report = report.Report(group_id=GROUP_ID, report_id=REPORT_ID, auth=provider)
+            http.get(request_url, json={'embedUrl': EMBED_URL},
+                     request_headers={'Authorization': f'Bearer {ACCESS_TOKEN}'})
+            token_report = report.Report(group_id=GROUP_ID, report_id=REPORT_ID, auth=ACCESS_TOKEN)
+
+            assert [r.headers['Authorization'] for r in http.request_history] == [
+                'Bearer provider_token', f'Bearer {ACCESS_TOKEN}']
+
+        with raises(Exception, match='authentication context not found'):
+            token_report._token_expired = True
+        assert token_report._embed_config['accessToken'] == ACCESS_TOKEN
+        assert provider.calls == [False]
+
+        provider_report._token_expired = True
+        assert provider_report._embed_config['accessToken'] == 'provider_refreshed_token'
+        assert provider.calls == [False, True]
+
+    @mark.parametrize('auth', [ACCESS_TOKEN, FakeAuth('provider')])
+    def test_class_argument_does_not_store_shared_provider(self, auth):
+        with patch('powerbiclient.authentication.AUTH', None):
+            report.get_access_token_details(powerbi_widget=report.Report, auth=auth)
+
+        assert report.Report._auth is None
 
 
 class TestSettingNewEmbedConfig:
