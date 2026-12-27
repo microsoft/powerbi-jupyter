@@ -12,7 +12,7 @@ from traitlets import TraitError
 from ..quick_visualize import QuickVisualize
 from ..report import Report
 from .. import authentication
-from .utils import ACCESS_TOKEN
+from .utils import FakeAuth, ACCESS_TOKEN, REPORT_ID
 
 
 DATASET_CREATE_CONFIG = {
@@ -257,6 +257,52 @@ class TestEventHandlers(unittest.TestCase):
 
 
 class TestSavedReport:
+    def test_raw_token_widget_does_not_refresh_through_another_widgets_provider(self):
+        request_url = f'https://api.powerbi.com/v1.0/myorg/reports/{REPORT_ID}'
+        provider = FakeAuth('provider')
+        with patch.object(authentication, 'AUTH', None), \
+                requests_mock.Mocker(case_sensitive=True) as http:
+            provider_qv = QuickVisualize(auth=provider, dataset_create_config=DATASET_CREATE_CONFIG)
+            token_qv = QuickVisualize(auth=ACCESS_TOKEN, dataset_create_config=DATASET_CREATE_CONFIG)
+            http.get(request_url, json={'embedUrl': 'https://app.powerbi.com/reportEmbed'},
+                     request_headers={'Authorization': f'Bearer {ACCESS_TOKEN}'})
+            token_qv.set_state({'_saved_report_id': REPORT_ID})
+            saved_report = token_qv.get_saved_report()
+
+            assert http.last_request.headers['Authorization'] == f'Bearer {ACCESS_TOKEN}'
+
+        with raises(Exception, match='authentication context not found'):
+            token_qv._token_expired = True
+        with raises(Exception, match='authentication context not found'):
+            saved_report._token_expired = True
+        assert token_qv._embed_config['accessToken'] == ACCESS_TOKEN
+        assert saved_report._embed_config['accessToken'] == ACCESS_TOKEN
+        assert provider.calls == [False]
+
+        provider_qv._token_expired = True
+        assert provider_qv._embed_config['accessToken'] == 'provider_refreshed_token'
+        assert provider.calls == [False, True]
+
+    def test_set_access_token_keeps_cached_saved_report_token(self):
+        request_url = f'https://api.powerbi.com/v1.0/myorg/reports/{REPORT_ID}'
+        new_access_token = 'new_dummy_access_token'
+        with patch.object(authentication, 'AUTH', None), \
+                requests_mock.Mocker(case_sensitive=True) as http:
+            http.get(request_url, json={'embedUrl': 'https://app.powerbi.com/reportEmbed'},
+                     request_headers={'Authorization': f'Bearer {ACCESS_TOKEN}'})
+            qv = QuickVisualize(auth=ACCESS_TOKEN, dataset_create_config=DATASET_CREATE_CONFIG)
+            qv.set_state({'_saved_report_id': REPORT_ID})
+            saved_report = qv.get_saved_report()
+
+            qv.set_access_token(new_access_token)
+
+            assert qv.get_saved_report() is saved_report
+            assert saved_report._embed_config['accessToken'] == ACCESS_TOKEN
+            assert http.call_count == 1
+
+            saved_report.set_access_token(new_access_token)
+            assert qv.get_saved_report()._embed_config['accessToken'] == new_access_token
+
     @mark.parametrize('invalid_id', ['not-a-uuid', 123])
     def test_invalid_synced_id_preserves_saved_report(self, invalid_id):
         report_id = '01234567-89ab-cdef-0123-456789abcdef'

@@ -1,4 +1,5 @@
 import requests_mock
+from ..authentication import AuthenticationResult
 from ..report import Report
 
 EMBED_URL = 'dummy_embed_url'
@@ -14,3 +15,15 @@ def create_test_report(embedded=True, permissions=None):
         report_mock = Report(group_id=GROUP_ID, report_id=REPORT_ID, auth=ACCESS_TOKEN, permissions=permissions)
         report_mock._embedded = embedded
         return report_mock
+
+class FakeAuth(AuthenticationResult):
+    """Authentication provider stub that issues a distinct token per refresh"""
+
+    def __init__(self, name):
+        super().__init__()
+        self.name = name
+        self.calls = []
+
+    def get_access_token(self, force_refresh=False):
+        self.calls.append(force_refresh)
+        return f'{self.name}_refreshed_token' if force_refresh else f'{self.name}_token'

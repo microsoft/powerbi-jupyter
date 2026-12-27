@@ -55,8 +55,11 @@ class QuickVisualize(DOMWidget, HasTraits):
     # Supported events list for quick_visualize widget
     SUPPORTED_EVENTS = ['loaded', 'rendered', 'saved']
 
-    # Authentication object
+    # Authentication provider used to refresh this instance's token (set per instance)
     _auth = None
+
+    # Default Device Flow provider shared by QuickVisualize instances created without auth
+    _default_auth = None
 
     # Widget specific properties.
     # Widget properties are defined as traitlets. Any property tagged with `sync=True`
@@ -121,7 +124,7 @@ class QuickVisualize(DOMWidget, HasTraits):
         self.observe(self._on_saved_report_id_change, '_saved_report_id')
 
         access_token = get_access_token_details(
-            powerbi_widget=QuickVisualize, auth=auth)
+            powerbi_widget=self, auth=auth)
         self._explicit_access_token = auth if isinstance(auth, str) else None
         self._update_embed_config(
             access_token=access_token, dataset_create_config=dataset_create_config)

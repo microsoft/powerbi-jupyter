@@ -181,7 +181,7 @@ def get_access_token_details(powerbi_widget, auth=None):
     """ Get an access token
     Args:
         powerbi_widget (Report | QuickVisulize): Required.
-            One of Power BI widget classes, can be Report or QuickVisualize
+            Widget instance whose refresh provider is set. Raw tokens leave it without a provider.
         auth (string or object): Optional.
             We have 3 authentication options to embed a Power BI report:
                 - Access token (string)
@@ -197,21 +197,24 @@ def get_access_token_details(powerbi_widget, auth=None):
             raise Exception("Current scenario does not support manual authentication, remove 'auth' parameter and try again.")
         auth = authentication.AUTH
 
+    widget_class = powerbi_widget if isinstance(powerbi_widget, type) else type(powerbi_widget)
+
     # auth is the access token string
     if isinstance(auth, str):
-        # In this authentication way we cannot refresh the access token so token_expiration should be None
+        # A raw token cannot be refreshed, so the widget must not refresh through any other provider
+        powerbi_widget._auth = None
         return auth
 
     try:
         if auth is None:
-            # Use DeviceCodeLoginAuthentication if no authentication is provided
-            if not powerbi_widget._auth:
-                powerbi_widget._auth = DeviceCodeLoginAuthentication()
-            auth = powerbi_widget._auth
+            # Use DeviceCodeLoginAuthentication if no authentication is provided, shared by widgets of the same class
+            if not widget_class._default_auth:
+                widget_class._default_auth = DeviceCodeLoginAuthentication()
+            auth = widget_class._default_auth
         elif not isinstance(auth, AuthenticationResult):
             raise Exception("Given auth parameter is invalid")
-        else:
-            powerbi_widget._auth = auth
+
+        powerbi_widget._auth = auth
 
         access_token = auth.get_access_token()
         return access_token

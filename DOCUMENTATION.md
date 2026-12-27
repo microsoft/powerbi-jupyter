@@ -274,7 +274,7 @@ __init__(self, group_id, report_id=None, auth=None, view_mode=EmbedMode.VIEW.val
 - `dataset_id` _string_ - Optional.
   Create a new report using this dataset in the provided Power BI workspace. Must be provided to create a new report from an existing dataset if report_id is not provided.
 
-**Note:** `group_id`, `report_id` and `dataset_id` must be hyphenated UUID strings, as returned by Power BI. Other values raise `ValueError` before any authentication or request is made.
+**Note:** `group_id` (when provided), `report_id` and, in CREATE mode, `dataset_id` must be hyphenated UUID strings, as returned by Power BI. A malformed or non-string value raises `ValueError`. A missing required `report_id` or `dataset_id` raises `Exception`. Both checks run before any authentication or request.
 
 **Returns**:
 
@@ -675,6 +675,8 @@ set_access_token(access_token)
 # Set a new access token to the Power BI quick visualization
 qv.set_access_token(access_token)
 ```
+
+**Note:** An already loaded saved report keeps its own token. Use `qv.get_saved_report().set_access_token(access_token)` to update it. Later saved-report lookups use the new token.
 
 <br>
 
