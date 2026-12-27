@@ -169,6 +169,14 @@ def is_dataset_create_config_items_valid(lst, expected_item_fields):
     return True
 
 
+_UUID_PATTERN = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
+
+
+def is_uuid(value):
+    """Return True if value is a hyphenated UUID string"""
+    return isinstance(value, str) and _UUID_PATTERN.fullmatch(value) is not None
+
+
 def get_access_token_details(powerbi_widget, auth=None):
     """ Get an access token
     Args:

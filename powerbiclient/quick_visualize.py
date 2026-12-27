@@ -8,18 +8,13 @@
 Power BI quick visualization widget
 """
 
-import re
-
 from ipywidgets import DOMWidget
 from traitlets import Bool, Dict, Float, HasTraits, Unicode, TraitError, validate, observe
 
 from . import authentication
 from .report import Report
 from ._version import __version__
-from .utils import MODULE_NAME, is_dataset_create_config_valid, get_access_token_details
-
-
-_REPORT_ID_PATTERN = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
+from .utils import MODULE_NAME, is_dataset_create_config_valid, get_access_token_details, is_uuid
 
 
 class QuickVisualize(DOMWidget, HasTraits):
@@ -93,7 +88,7 @@ class QuickVisualize(DOMWidget, HasTraits):
     @validate('_saved_report_id')
     def _valid_saved_report_id(self, proposal):
         report_id = proposal['value']
-        if report_id != self.SAVED_REPORT_ID_DEFAULT_STATE and not _REPORT_ID_PATTERN.fullmatch(report_id):
+        if report_id != self.SAVED_REPORT_ID_DEFAULT_STATE and not is_uuid(report_id):
             raise TraitError('Saved report ID must be a UUID')
         return report_id
 

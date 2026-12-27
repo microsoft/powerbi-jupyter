@@ -17,7 +17,7 @@ from jupyter_ui_poll import ui_events
 from traitlets import Bool, Dict, Float, Unicode, List, TraitError, validate, HasTraits, observe
 
 from .models import EmbedMode, TokenType, ExportDataType
-from .utils import MODULE_NAME, get_access_token_details
+from .utils import MODULE_NAME, get_access_token_details, is_uuid
 from ._version import __version__
 
 
@@ -249,22 +249,30 @@ class Report(DOMWidget, HasTraits):
             object: Report object
         """
 
+        # IDs become path segments of an authenticated request, so validate them before acquiring a token
+        if group_id is not None and not is_uuid(group_id):
+            raise ValueError("Group Id must be a UUID")
+        group_url = f"/groups/{group_id}" if group_id is not None else ''
+        if view_mode == EmbedMode.CREATE.value:
+            if not dataset_id:
+                raise Exception("Dataset Id is required")
+            if not is_uuid(dataset_id):
+                raise ValueError("Dataset Id must be a UUID")
+            request_url = f"https://api.powerbi.com/v1.0/myorg{group_url}/datasets/{dataset_id}"
+            response_key = "createReportEmbedURL"
+        else:
+            if not report_id:
+                raise Exception("Report Id is required")
+            if not is_uuid(report_id):
+                raise ValueError("Report Id must be a UUID")
+            request_url = f"https://api.powerbi.com/v1.0/myorg{group_url}/reports/{report_id}"
+            response_key = "embedUrl"
+
         access_token = get_access_token_details(
             powerbi_widget=Report, auth=auth)
 
         # Get embed URL
         try:
-            group_url = f"/groups/{group_id}" if group_id is not None else ''
-            if view_mode == EmbedMode.CREATE.value:
-                if not dataset_id:
-                    raise Exception("Dataset Id is required")
-                request_url = f"https://api.powerbi.com/v1.0/myorg{group_url}/datasets/{dataset_id}"
-                response_key = "createReportEmbedURL"
-            else:
-                if not report_id:
-                    raise Exception("Report Id is required")
-                request_url = f"https://api.powerbi.com/v1.0/myorg{group_url}/reports/{report_id}"
-                response_key = "embedUrl"
             embed_url = self._get_embed_url(
                 request_url=request_url, token=access_token, response_key=response_key)
 
@@ -301,14 +309,6 @@ class Report(DOMWidget, HasTraits):
 
             self._set_embed_config(access_token=access_token, embed_url=self._embed_config['embedUrl'], view_mode=self._embed_config['viewMode'],
                                    permissions=self._embed_config['permissions'], dataset_id=self._embed_config['datasetId'])
-
-    def _get_embed_url(self, request_url, token, response_key):
-        response = requests.get(request_url, headers={
-                                'Authorization': 'Bearer ' + token})
-        if not response.ok:
-            raise Exception(
-                "Get embed URL failed with status code {0}".format(response.status_code))
-        return response.json()[response_key]
 
     def _get_embed_url(self, request_url, token, response_key):
         response = requests.get(request_url, headers={'Authorization': 'Bearer ' + token})

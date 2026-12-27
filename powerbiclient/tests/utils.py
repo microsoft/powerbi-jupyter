@@ -2,8 +2,9 @@ import requests_mock
 from ..report import Report
 
 EMBED_URL = 'dummy_embed_url'
-GROUP_ID = 'dummy_group_id'
-REPORT_ID = 'dummy_report_id'
+GROUP_ID = 'abcdef01-2345-4678-9abc-def012345678'
+REPORT_ID = '01234567-89ab-4def-8123-456789abcdef'
+DATASET_ID = 'fedcba98-7654-4321-8fed-cba987654321'
 ACCESS_TOKEN = 'dummy_access_token'
 
 def create_test_report(embedded=True, permissions=None):

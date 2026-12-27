@@ -274,6 +274,8 @@ __init__(self, group_id, report_id=None, auth=None, view_mode=EmbedMode.VIEW.val
 - `dataset_id` _string_ - Optional.
   Create a new report using this dataset in the provided Power BI workspace. Must be provided to create a new report from an existing dataset if report_id is not provided.
 
+**Note:** `group_id`, `report_id` and `dataset_id` must be hyphenated UUID strings, as returned by Power BI. Other values raise `ValueError` before any authentication or request is made.
+
 **Returns**:
 
 - `object` - Report object
