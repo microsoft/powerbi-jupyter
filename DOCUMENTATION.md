@@ -676,7 +676,7 @@ set_access_token(access_token)
 qv.set_access_token(access_token)
 ```
 
-**Note:** An already loaded saved report keeps its own token. Use `qv.get_saved_report().set_access_token(access_token)` to update it. Later saved-report lookups use the new token.
+**Note:** `set_access_token` updates only the quick visualization's embed token. An already loaded saved report keeps its own token; use `qv.get_saved_report().set_access_token(access_token)` to update it. Later saved-report lookups use the new token only if the quick visualization was created with an access token string. If it was created with an authentication object, or uses Device Flow or notebook-level authentication, lookups keep getting tokens from that authentication.
 
 <br>
 

@@ -181,7 +181,7 @@ def get_access_token_details(powerbi_widget, auth=None):
     """ Get an access token
     Args:
         powerbi_widget (Report | QuickVisulize): Required.
-            Widget instance whose refresh provider is set. Raw tokens leave it without a provider.
+            Widget instance whose refresh provider is set (raw tokens leave it without one). A widget class is also accepted; no provider is stored on it.
         auth (string or object): Optional.
             We have 3 authentication options to embed a Power BI report:
                 - Access token (string)
@@ -197,12 +197,14 @@ def get_access_token_details(powerbi_widget, auth=None):
             raise Exception("Current scenario does not support manual authentication, remove 'auth' parameter and try again.")
         auth = authentication.AUTH
 
-    widget_class = powerbi_widget if isinstance(powerbi_widget, type) else type(powerbi_widget)
+    is_class = isinstance(powerbi_widget, type)
+    widget_class = powerbi_widget if is_class else type(powerbi_widget)
 
     # auth is the access token string
     if isinstance(auth, str):
         # A raw token cannot be refreshed, so the widget must not refresh through any other provider
-        powerbi_widget._auth = None
+        if not is_class:
+            powerbi_widget._auth = None
         return auth
 
     try:
@@ -214,7 +216,9 @@ def get_access_token_details(powerbi_widget, auth=None):
         elif not isinstance(auth, AuthenticationResult):
             raise Exception("Given auth parameter is invalid")
 
-        powerbi_widget._auth = auth
+        # Refresh providers are per instance; a provider stored on a class would be shared by all instances
+        if not is_class:
+            powerbi_widget._auth = auth
 
         access_token = auth.get_access_token()
         return access_token

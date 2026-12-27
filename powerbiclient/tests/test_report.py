@@ -162,6 +162,13 @@ class TestTokenRefresh:
         assert provider_report._embed_config['accessToken'] == 'provider_refreshed_token'
         assert provider.calls == [False, True]
 
+    @mark.parametrize('auth', [ACCESS_TOKEN, FakeAuth('provider')])
+    def test_class_argument_does_not_store_shared_provider(self, auth):
+        with patch('powerbiclient.authentication.AUTH', None):
+            report.get_access_token_details(powerbi_widget=report.Report, auth=auth)
+
+        assert report.Report._auth is None
+
 
 class TestSettingNewEmbedConfig:
     def test_set_embed_config(self):

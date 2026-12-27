@@ -283,6 +283,24 @@ class TestSavedReport:
         assert provider_qv._embed_config['accessToken'] == 'provider_refreshed_token'
         assert provider.calls == [False, True]
 
+    def test_provider_widget_lookups_keep_provider_token_after_set_access_token(self):
+        request_url = f'https://api.powerbi.com/v1.0/myorg/reports/{REPORT_ID}'
+        provider = FakeAuth('provider')
+        with patch.object(authentication, 'AUTH', None), \
+                requests_mock.Mocker(case_sensitive=True) as http:
+            http.get(request_url, json={'embedUrl': 'https://app.powerbi.com/reportEmbed'},
+                     request_headers={'Authorization': 'Bearer provider_token'})
+            qv = QuickVisualize(auth=provider, dataset_create_config=DATASET_CREATE_CONFIG)
+
+            qv.set_access_token('new_dummy_access_token')
+            qv.set_state({'_saved_report_id': REPORT_ID})
+            saved_report = qv.get_saved_report()
+
+            assert qv._embed_config['accessToken'] == 'new_dummy_access_token'
+            assert http.last_request.headers['Authorization'] == 'Bearer provider_token'
+            assert saved_report._embed_config['accessToken'] == 'provider_token'
+            assert saved_report._auth is provider
+
     def test_set_access_token_keeps_cached_saved_report_token(self):
         request_url = f'https://api.powerbi.com/v1.0/myorg/reports/{REPORT_ID}'
         new_access_token = 'new_dummy_access_token'
