@@ -257,6 +257,58 @@ class TestEventHandlers(unittest.TestCase):
 
 
 class TestSavedReport:
+    @mark.parametrize('invalid_id', ['not-a-uuid', 123])
+    def test_invalid_synced_id_preserves_saved_report(self, invalid_id):
+        report_id = '01234567-89ab-cdef-0123-456789abcdef'
+        request_url = f'https://api.powerbi.com/v1.0/myorg/reports/{report_id}'
+        with patch.object(authentication, 'AUTH', None), \
+                patch('powerbiclient.utils.DeviceCodeLoginAuthentication') as device_auth, \
+                requests_mock.Mocker() as http:
+            http.get(request_url, json={'embedUrl': 'https://app.powerbi.com/reportEmbed'},
+                     request_headers={'Authorization': f'Bearer {ACCESS_TOKEN}'})
+            qv = QuickVisualize(auth=ACCESS_TOKEN, dataset_create_config=DATASET_CREATE_CONFIG)
+            qv.set_state({'_saved_report_id': report_id})
+            saved_report = qv.get_saved_report()
+
+            with raises(TraitError):
+                qv.set_state({'_saved_report_id': invalid_id})
+
+            assert qv._saved_report_id == report_id
+            assert qv.get_saved_report() is saved_report
+            assert http.call_count == 1
+            device_auth.assert_not_called()
+
+    def test_get_saved_report_retries_failed_lookup_with_explicit_token(self):
+        old_id = '01234567-89ab-cdef-0123-456789abcdef'
+        new_id = 'abcdef01-2345-6789-abcd-ef0123456789'
+        old_url = f'https://api.powerbi.com/v1.0/myorg/reports/{old_id}'
+        new_url = f'https://api.powerbi.com/v1.0/myorg/reports/{new_id}'
+        new_embed_url = f'https://app.powerbi.com/reportEmbed?reportId={new_id}'
+        new_access_token = 'new_dummy_access_token'
+        with patch.object(authentication, 'AUTH', None), \
+                patch('powerbiclient.utils.DeviceCodeLoginAuthentication') as device_auth, \
+                requests_mock.Mocker() as http:
+            http.get(old_url, json={'embedUrl': f'https://app.powerbi.com/reportEmbed?reportId={old_id}'},
+                     request_headers={'Authorization': f'Bearer {ACCESS_TOKEN}'})
+            http.get(new_url, [{'status_code': 503}, {'status_code': 503}, {'json': {'embedUrl': new_embed_url}}],
+                     request_headers={'Authorization': f'Bearer {new_access_token}'})
+            qv = QuickVisualize(auth=ACCESS_TOKEN, dataset_create_config=DATASET_CREATE_CONFIG)
+            qv.set_state({'_saved_report_id': old_id})
+            old_report = qv.get_saved_report()
+            qv.set_access_token(new_access_token)
+
+            with raises(Exception, match='status code 503'):
+                qv.set_state({'_saved_report_id': new_id})
+            with raises(Exception, match='status code 503'):
+                qv.get_saved_report()
+
+            report = qv.get_saved_report()
+            assert report is not old_report
+            assert report._embed_config['embedUrl'] == new_embed_url
+            assert qv.get_saved_report() is report
+            assert http.call_count == 4
+            device_auth.assert_not_called()
+
     @mark.parametrize('report_id', ['not-a-uuid', '01234567-89ab-cdef-0123-456789abcdef '])
     def test_rejects_invalid_synced_id_without_request(self, report_id):
         with patch.object(authentication, 'AUTH', ACCESS_TOKEN), requests_mock.Mocker() as http:

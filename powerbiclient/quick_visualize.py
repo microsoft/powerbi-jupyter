@@ -127,6 +127,7 @@ class QuickVisualize(DOMWidget, HasTraits):
 
         access_token = get_access_token_details(
             powerbi_widget=QuickVisualize, auth=auth)
+        self._explicit_access_token = auth if isinstance(auth, str) else None
         self._update_embed_config(
             access_token=access_token, dataset_create_config=dataset_create_config)
 
@@ -144,13 +145,13 @@ class QuickVisualize(DOMWidget, HasTraits):
 
     def _on_saved_report_id_change(self, change):
         """update saved report object when saved report id changes"""
-        report_id = change['new']
-        if report_id == self.SAVED_REPORT_ID_DEFAULT_STATE:
-            self._saved_report = None
-        elif authentication.AUTH:
-            self._saved_report = Report(report_id=report_id)
-        else:
-            self._saved_report = Report(report_id=report_id, auth=self._auth)
+        self._saved_report = None
+        if change['new'] != self.SAVED_REPORT_ID_DEFAULT_STATE:
+            self._load_saved_report()
+
+    def _load_saved_report(self):
+        auth = None if authentication.AUTH else self._explicit_access_token or self._auth
+        self._saved_report = Report(report_id=self._saved_report_id, auth=auth)
 
     def _update_access_token(self, change):
         if change.new == True:
@@ -176,6 +177,8 @@ class QuickVisualize(DOMWidget, HasTraits):
         if not access_token:
             raise Exception("Access token cannot be empty")
         self._update_embed_config(access_token=access_token)
+        if self._explicit_access_token is not None:
+            self._explicit_access_token = access_token
 
     def _update_embed_config(self, access_token=None, dataset_create_config=None):
         """
@@ -195,14 +198,18 @@ class QuickVisualize(DOMWidget, HasTraits):
     def get_saved_report(self):
         """Returns the saved report associated with this QuickVisualize instance.
 
+        If a prior lookup failed, calling this method retries it.
+
         Returns:
             Report: The saved report object.
 
         Raises:
-            Exception: If no saved report is found.
+            Exception: If no report has been saved or its metadata cannot be loaded.
         """
         if self._saved_report_id == self.SAVED_REPORT_ID_DEFAULT_STATE:
             raise Exception("No saved report found")
+        if self._saved_report is None:
+            self._load_saved_report()
         return self._saved_report
 
     def on(self, event, callback):
